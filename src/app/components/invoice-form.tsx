@@ -34,8 +34,8 @@ export function InvoiceForm() {
     const fetchData = async () => {
       try {
         const [resCust, resProd] = await Promise.all([
-          fetch('http://quanly-api.onrender.com/customers'),
-          fetch('http://quanly-api.onrender.com/products')
+          fetch('http://quanly-api.onrender.com/api/customers'),
+          fetch('http://quanly-api.onrender.com/api/products')
         ]);
         const customers = await resCust.json();
         const products = await resProd.json();

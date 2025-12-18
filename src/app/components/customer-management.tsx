@@ -35,7 +35,7 @@ export function CustomerManagement() {
 
   const loadCustomers = async () => {
     try {
-      const response = await fetch('http://quanly-api.onrender.com/customers');
+      const response = await fetch('http://quanly-api.onrender.com/api/customers');
       const data = await response.json();
       setCustomers(data);
     } catch (error) {
@@ -50,7 +50,7 @@ export function CustomerManagement() {
     }
 
     try {
-      const response = await fetch('http://quanly-api.onrender.com/customers', {
+      const response = await fetch('http://quanly-api.onrender.com/api/customers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -76,7 +76,7 @@ export function CustomerManagement() {
     if (!editForm || !editingId) return;
 
     try {
-      const response = await fetch(`http://quanly-api.onrender.com/customers/${editingId}`, {
+      const response = await fetch(`http://quanly-api.onrender.com/api/customers/${editingId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editForm),
@@ -97,7 +97,7 @@ export function CustomerManagement() {
     if (!window.confirm('Bạn có chắc muốn xóa khách hàng này?')) return;
 
     try {
-      const response = await fetch(`http://quanly-api.onrender.com/customers/${id}`, {
+      const response = await fetch(`http://quanly-api.onrender.com/api/customers/${id}`, {
         method: 'DELETE',
       });
       if (response.ok) {
