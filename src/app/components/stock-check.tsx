@@ -35,7 +35,7 @@ export function StockCheck() {
   const loadInventory = async () => {
     console.log("2. Hàm loadInventory bắt đầu chạy...");
     try {
-      const response = await fetch('http://localhost:8000/api/products');
+      const response = await fetch('http://quanly-api.onrender.com/products');
       console.log("3. Đã nhận phản hồi từ Server:", response.status);
       
       const inventory: Product[] = await response.json();
@@ -111,7 +111,7 @@ export function StockCheck() {
     }));
 
     try {
-      const response = await fetch('http://localhost:8000/api/products/bulk-update-stock', {
+      const response = await fetch('http://quanly-api.onrender.com/products/bulk-update-stock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: itemsToUpdate }),

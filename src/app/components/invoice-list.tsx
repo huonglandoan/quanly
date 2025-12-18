@@ -41,7 +41,7 @@ export function InvoiceList() {
 
   const loadInvoices = async () => {
     try {
-      const response = await fetch('http://localhost:8000/api/invoices');
+      const response = await fetch('http://quanly-api.onrender.com/invoices');
       const data = await response.json();
       setInvoices(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -55,7 +55,7 @@ export function InvoiceList() {
     if (!window.confirm('Bạn có chắc muốn xóa hóa đơn này?')) return;
 
     try {
-      const response = await fetch(`http://localhost:8000/api/invoices/${id}`, {
+      const response = await fetch(`http://quanly-api.onrender.com/invoices/${id}`, {
         method: 'DELETE',
       });
       if (response.ok) {
