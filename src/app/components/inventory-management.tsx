@@ -32,7 +32,7 @@ export function InventoryManagement() {
 
   const loadInventory = async () => {
     try {
-      const response = await fetch('http://quanly-api.onrender.com/api/products');
+      const response = await fetch('https://quanly-api.onrender.com/api/products');
       const data = await response.json();
       setProducts(data);
     } catch (error) {
@@ -54,7 +54,7 @@ export function InventoryManagement() {
   try {
     if (existingProduct) {
       // 2. NẾU TRÙNG TÊN: Cập nhật (Cộng dồn số lượng)
-      const response = await fetch(`http://quanly-api.onrender.com/api/products/${existingProduct._id}`, {
+      const response = await fetch(`https://quanly-api.onrender.com/api/products/${existingProduct._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -72,7 +72,7 @@ export function InventoryManagement() {
       }
     } else {
       // 3. NẾU TÊN MỚI: Tạo mới sản phẩm (POST)
-      const response = await fetch('http://quanly-api.onrender.com/api/products', {
+      const response = await fetch('https://quanly-api.onrender.com/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -101,7 +101,7 @@ export function InventoryManagement() {
     if (!window.confirm('Bạn có chắc muốn xóa sản phẩm này?')) return;
 
     try {
-      const response = await fetch(`http://quanly-api.onrender.com/api/products/${id}`, {
+      const response = await fetch(`https://quanly-api.onrender.com/api/products/${id}`, {
         method: 'DELETE',
       });
       if (response.ok) {
@@ -122,7 +122,7 @@ export function InventoryManagement() {
   if (!editForm || !editingId) return;
 
   try {
-    const response = await fetch(`http://quanly-api.onrender.com/api/products/${editingId}`, {
+    const response = await fetch(`https://quanly-api.onrender.com/api/products/${editingId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
