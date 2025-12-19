@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { TrendingUp, DollarSign, ShoppingBag, Package, Trophy, Crown, FileText } from 'lucide-react';
 import { Badge } from './ui/badge';
-import { TrendingUp, DollarSign, ShoppingBag, Package } from 'lucide-react';
 
 interface Invoice {
   id: string;
@@ -20,123 +21,193 @@ interface Invoice {
   date: string;
 }
 
-interface MonthlyData {
-  month: string;
-  revenue: number;
-  profit: number;
-  cost: number;
-  invoiceCount: number;
-  productCount: number;
+interface ProductStats {
+  name: string;
+  totalQuantity: number;
+  totalRevenue: number;
+  totalProfit: number;
+  orderCount: number;
+}
+
+interface CustomerStats {
+  name: string;
+  orderCount: number;
+  totalRevenue: number;
+  totalProfit: number;
+  averageOrderValue: number;
 }
 
 export function RevenueReport() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
-  const [monthlyData, setMonthlyData] = useState<MonthlyData[]>([]);
+  const [startDate, setStartDate] = useState(
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]
+  );
+  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [stats, setStats] = useState({
+    totalProducts: 0,
+    totalRevenue: 0,
+    totalCost: 0,
+    totalProfit: 0,
+    profitMargin: 0,
+    totalOrders: 0,
+    averageOrderValue: 0,
+  });
+  const [topProducts, setTopProducts] = useState<ProductStats[]>([]);
+  const [topCustomers, setTopCustomers] = useState<CustomerStats[]>([]);
 
   useEffect(() => {
     loadData();
-  }, [selectedYear]);
+  }, []);
+
+  useEffect(() => {
+    calculateStats();
+  }, [invoices, startDate, endDate]);
 
   const loadData = () => {
     const savedInvoices = JSON.parse(localStorage.getItem('invoices') || '[]');
     setInvoices(savedInvoices);
-    calculateMonthlyData(savedInvoices);
   };
 
-  const calculateMonthlyData = (invoices: Invoice[]) => {
+  const calculateStats = () => {
     const inventory = JSON.parse(localStorage.getItem('inventory') || '[]');
-    const months = [
-      'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
-      'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'
-    ];
-
-    const data: MonthlyData[] = months.map((month, index) => {
-      const monthInvoices = invoices.filter((inv) => {
-        const invDate = new Date(inv.date);
-        return invDate.getFullYear() === parseInt(selectedYear) && invDate.getMonth() === index;
-      });
-
-      let revenue = 0;
-      let cost = 0;
-      let productCount = 0;
-
-      monthInvoices.forEach((invoice) => {
-        revenue += invoice.total;
-        invoice.items.forEach((item) => {
-          productCount += item.quantity;
-          // Tìm giá vốn từ kho
-          const product = inventory.find((p: any) => p.name === item.productName);
-          const itemCost = product?.costPrice || 0;
-          cost += itemCost * item.quantity;
-        });
-      });
-
-      return {
-        month,
-        revenue,
-        cost,
-        profit: revenue - cost,
-        invoiceCount: monthInvoices.length,
-        productCount,
-      };
+    
+    // Lọc hóa đơn theo khoảng thời gian
+    const filteredInvoices = invoices.filter((inv) => {
+      const invDate = new Date(inv.date);
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      return invDate >= start && invDate <= end;
     });
 
-    setMonthlyData(data);
-  };
+    let totalProducts = 0;
+    let totalRevenue = 0;
+    let totalCost = 0;
 
-  const getTotalStats = () => {
-    const totalRevenue = monthlyData.reduce((sum, m) => sum + m.revenue, 0);
-    const totalCost = monthlyData.reduce((sum, m) => sum + m.cost, 0);
+    // Thống kê sản phẩm
+    const productMap = new Map<string, ProductStats>();
+    
+    // Thống kê khách hàng
+    const customerMap = new Map<string, CustomerStats>();
+
+    filteredInvoices.forEach((invoice) => {
+      totalRevenue += invoice.total;
+      
+      // Thống kê khách hàng
+      if (!customerMap.has(invoice.customerName)) {
+        customerMap.set(invoice.customerName, {
+          name: invoice.customerName,
+          orderCount: 0,
+          totalRevenue: 0,
+          totalProfit: 0,
+          averageOrderValue: 0,
+        });
+      }
+      const customerStat = customerMap.get(invoice.customerName)!;
+      customerStat.orderCount++;
+      customerStat.totalRevenue += invoice.total;
+
+      invoice.items.forEach((item) => {
+        totalProducts += item.quantity;
+        
+        // Tìm giá vốn
+        const product = inventory.find((p: any) => p.name === item.productName);
+        const itemCost = product?.costPrice || 0;
+        const itemTotalCost = itemCost * item.quantity;
+        const itemProfit = item.total - itemTotalCost;
+        
+        totalCost += itemTotalCost;
+        customerStat.totalProfit += itemProfit;
+
+        // Thống kê sản phẩm
+        if (!productMap.has(item.productName)) {
+          productMap.set(item.productName, {
+            name: item.productName,
+            totalQuantity: 0,
+            totalRevenue: 0,
+            totalProfit: 0,
+            orderCount: 0,
+          });
+        }
+        const productStat = productMap.get(item.productName)!;
+        productStat.totalQuantity += item.quantity;
+        productStat.totalRevenue += item.total;
+        productStat.totalProfit += itemProfit;
+        productStat.orderCount++;
+      });
+
+      customerStat.averageOrderValue = customerStat.totalRevenue / customerStat.orderCount;
+    });
+
     const totalProfit = totalRevenue - totalCost;
-    const totalInvoices = monthlyData.reduce((sum, m) => sum + m.invoiceCount, 0);
-    const profitMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : 0;
+    const profitMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100) : 0;
+    const averageOrderValue = filteredInvoices.length > 0 ? totalRevenue / filteredInvoices.length : 0;
 
-    return { totalRevenue, totalCost, totalProfit, totalInvoices, profitMargin };
+    setStats({
+      totalProducts,
+      totalRevenue,
+      totalCost,
+      totalProfit,
+      profitMargin,
+      totalOrders: filteredInvoices.length,
+      averageOrderValue,
+    });
+
+    // Top 5 sản phẩm bán chạy nhất
+    const sortedProducts = Array.from(productMap.values())
+      .sort((a, b) => b.totalQuantity - a.totalQuantity)
+      .slice(0, 5);
+    setTopProducts(sortedProducts);
+
+    // Top 5 khách hàng mua nhiều nhất
+    const sortedCustomers = Array.from(customerMap.values())
+      .sort((a, b) => b.orderCount - a.orderCount)
+      .slice(0, 5);
+    setTopCustomers(sortedCustomers);
   };
-
-  const stats = getTotalStats();
-  const years = Array.from(new Set(invoices.map((inv) => new Date(inv.date).getFullYear())))
-    .sort((a, b) => b - a);
-
-  if (years.length === 0) {
-    years.push(new Date().getFullYear());
-  }
 
   return (
     <div className="grid gap-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl mb-1">Báo Cáo Doanh Thu & Lợi Nhuận</h2>
-          <p className="text-gray-600">Theo dõi hiệu quả kinh doanh theo tháng</p>
-        </div>
-        <div className="w-[180px]">
-          <Select value={selectedYear} onValueChange={setSelectedYear}>
-            <SelectTrigger>
-              <SelectValue placeholder="Chọn năm" />
-            </SelectTrigger>
-            <SelectContent>
-              {years.map((year) => (
-                <SelectItem key={year} value={year.toString()}>
-                  Năm {year}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Báo Cáo Doanh Thu & Lợi Nhuận</CardTitle>
+          <CardDescription>Chọn khoảng thời gian để xem báo cáo chi tiết</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div>
+              <Label htmlFor="start-date">Từ Ngày</Label>
+              <Input
+                id="start-date"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label htmlFor="end-date">Đến Ngày</Label>
+              <Input
+                id="end-date"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">Tổng Doanh Thu</CardTitle>
+              <CardTitle className="text-sm">Doanh Thu</CardTitle>
               <DollarSign className="w-4 h-4 text-green-600" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl mb-1">{stats.totalRevenue.toLocaleString('vi-VN')} đ</div>
-            <p className="text-xs text-gray-500">Năm {selectedYear}</p>
+            <div className="text-3xl mb-1">{stats.totalRevenue.toLocaleString('vi-VN')}</div>
+            <p className="text-xs text-gray-500">VNĐ</p>
           </CardContent>
         </Card>
 
@@ -148,124 +219,200 @@ export function RevenueReport() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl mb-1">{stats.totalProfit.toLocaleString('vi-VN')} đ</div>
-            <p className="text-xs text-gray-500">Biên lợi nhuận: {stats.profitMargin}%</p>
+            <div className={`text-3xl mb-1 ${stats.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              {stats.totalProfit.toLocaleString('vi-VN')}
+            </div>
+            <p className="text-xs text-gray-500">
+              Biên LN: {stats.profitMargin.toFixed(1)}%
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">Giá Vốn</CardTitle>
+              <CardTitle className="text-sm">Số Đơn Hàng</CardTitle>
+              <FileText className="w-4 h-4 text-purple-600" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl mb-1">{stats.totalOrders}</div>
+            <p className="text-xs text-gray-500">
+              TB: {stats.averageOrderValue.toLocaleString('vi-VN')} đ/đơn
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm">Sản Phẩm Bán</CardTitle>
               <Package className="w-4 h-4 text-orange-600" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl mb-1">{stats.totalCost.toLocaleString('vi-VN')} đ</div>
-            <p className="text-xs text-gray-500">Tổng chi phí</p>
+            <div className="text-3xl mb-1">{stats.totalProducts}</div>
+            <p className="text-xs text-gray-500">Sản phẩm</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-yellow-600" />
+              <CardTitle>Top Sản Phẩm Bán Chạy</CardTitle>
+            </div>
+            <CardDescription>5 sản phẩm bán nhiều nhất theo số lượng</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {topProducts.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                Chưa có dữ liệu
+              </div>
+            ) : (
+              <div className="border rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">#</TableHead>
+                      <TableHead>Sản Phẩm</TableHead>
+                      <TableHead className="text-right">SL Bán</TableHead>
+                      <TableHead className="text-right">Doanh Thu</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {topProducts.map((product, index) => (
+                      <TableRow key={product.name}>
+                        <TableCell>
+                          {index === 0 ? (
+                            <Badge className="bg-yellow-500">🥇</Badge>
+                          ) : index === 1 ? (
+                            <Badge className="bg-gray-400">🥈</Badge>
+                          ) : index === 2 ? (
+                            <Badge className="bg-orange-600">🥉</Badge>
+                          ) : (
+                            <span className="text-gray-500">{index + 1}</span>
+                          )}
+                        </TableCell>
+                        <TableCell>{product.name}</TableCell>
+                        <TableCell className="text-right">
+                          <Badge variant="outline">{product.totalQuantity}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {product.totalRevenue.toLocaleString('vi-VN')} đ
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">Số Hóa Đơn</CardTitle>
-              <ShoppingBag className="w-4 h-4 text-purple-600" />
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Crown className="w-5 h-5 text-purple-600" />
+              <CardTitle>Top Khách Hàng VIP</CardTitle>
             </div>
+            <CardDescription>5 khách hàng mua nhiều đơn nhất</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl mb-1">{stats.totalInvoices}</div>
-            <p className="text-xs text-gray-500">Hóa đơn trong năm</p>
+            {topCustomers.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                Chưa có dữ liệu
+              </div>
+            ) : (
+              <div className="border rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">#</TableHead>
+                      <TableHead>Khách Hàng</TableHead>
+                      <TableHead className="text-right">Số Đơn</TableHead>
+                      <TableHead className="text-right">Tổng Chi</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {topCustomers.map((customer, index) => (
+                      <TableRow key={customer.name}>
+                        <TableCell>
+                          {index === 0 ? (
+                            <Badge className="bg-yellow-500">👑</Badge>
+                          ) : index === 1 ? (
+                            <Badge className="bg-purple-500">💎</Badge>
+                          ) : index === 2 ? (
+                            <Badge className="bg-blue-500">⭐</Badge>
+                          ) : (
+                            <span className="text-gray-500">{index + 1}</span>
+                          )}
+                        </TableCell>
+                        <TableCell>{customer.name}</TableCell>
+                        <TableCell className="text-right">
+                          <Badge variant="outline">{customer.orderCount}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {customer.totalRevenue.toLocaleString('vi-VN')} đ
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Chi Tiết Theo Tháng</CardTitle>
-          <CardDescription>Doanh thu và lợi nhuận chi tiết từng tháng năm {selectedYear}</CardDescription>
+          <CardTitle>Tổng Quan Chi Tiết</CardTitle>
+          <CardDescription>
+            Từ {new Date(startDate).toLocaleDateString('vi-VN')} đến {new Date(endDate).toLocaleDateString('vi-VN')}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          {monthlyData.length === 0 ? (
-            <div className="text-center py-12 text-gray-500">
-              Chưa có dữ liệu cho năm {selectedYear}
-            </div>
-          ) : (
-            <div className="border rounded-lg overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Tháng</TableHead>
-                    <TableHead className="text-right">Doanh Thu</TableHead>
-                    <TableHead className="text-right">Giá Vốn</TableHead>
-                    <TableHead className="text-right">Lợi Nhuận</TableHead>
-                    <TableHead className="text-center">Biên LN %</TableHead>
-                    <TableHead className="text-center">Số HĐ</TableHead>
-                    <TableHead className="text-center">Số SP Bán</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {monthlyData.map((data, index) => {
-                    const profitMargin = data.revenue > 0 
-                      ? ((data.profit / data.revenue) * 100).toFixed(1) 
-                      : '0';
-                    const isPositive = data.profit >= 0;
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-4">
+              <div className="p-4 border rounded-lg">
+                <div className="text-sm text-gray-600 mb-1">Tổng Số Đơn Hàng</div>
+                <div className="text-2xl">{stats.totalOrders} đơn</div>
+              </div>
+              
+              <div className="p-4 border rounded-lg">
+                <div className="text-sm text-gray-600 mb-1">Giá Trị Trung Bình/Đơn</div>
+                <div className="text-2xl">{stats.averageOrderValue.toLocaleString('vi-VN')} đ</div>
+              </div>
 
-                    return (
-                      <TableRow key={index} className={data.invoiceCount === 0 ? 'opacity-50' : ''}>
-                        <TableCell>{data.month}</TableCell>
-                        <TableCell className="text-right">
-                          {data.revenue > 0 ? `${data.revenue.toLocaleString('vi-VN')} đ` : '-'}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {data.cost > 0 ? `${data.cost.toLocaleString('vi-VN')} đ` : '-'}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <span className={isPositive ? 'text-green-600' : 'text-red-600'}>
-                            {data.profit !== 0 ? `${data.profit.toLocaleString('vi-VN')} đ` : '-'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-center">
-                          {data.revenue > 0 ? (
-                            <Badge variant={parseFloat(profitMargin) >= 20 ? 'default' : 'outline'}>
-                              {profitMargin}%
-                            </Badge>
-                          ) : (
-                            '-'
-                          )}
-                        </TableCell>
-                        <TableCell className="text-center">{data.invoiceCount || '-'}</TableCell>
-                        <TableCell className="text-center">{data.productCount || '-'}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                  <TableRow className="bg-gray-50">
-                    <TableCell><strong>Tổng Cộng</strong></TableCell>
-                    <TableCell className="text-right">
-                      <strong>{stats.totalRevenue.toLocaleString('vi-VN')} đ</strong>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <strong>{stats.totalCost.toLocaleString('vi-VN')} đ</strong>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <strong className={stats.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}>
-                        {stats.totalProfit.toLocaleString('vi-VN')} đ
-                      </strong>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Badge>{stats.profitMargin}%</Badge>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <strong>{stats.totalInvoices}</strong>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <strong>{monthlyData.reduce((sum, m) => sum + m.productCount, 0)}</strong>
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+              <div className="p-4 border rounded-lg">
+                <div className="text-sm text-gray-600 mb-1">Tổng Sản Phẩm Đã Bán</div>
+                <div className="text-2xl">{stats.totalProducts} sản phẩm</div>
+              </div>
             </div>
-          )}
+
+            <div className="space-y-4">
+              <div className="p-4 border rounded-lg bg-green-50">
+                <div className="text-sm text-gray-600 mb-1">Doanh Thu</div>
+                <div className="text-2xl text-green-600">{stats.totalRevenue.toLocaleString('vi-VN')} đ</div>
+              </div>
+
+              <div className="p-4 border rounded-lg bg-orange-50">
+                <div className="text-sm text-gray-600 mb-1">Giá Vốn</div>
+                <div className="text-2xl text-orange-600">{stats.totalCost.toLocaleString('vi-VN')} đ</div>
+              </div>
+
+              <div className="p-4 border rounded-lg bg-blue-50">
+                <div className="text-sm text-gray-600 mb-1">Lợi Nhuận</div>
+                <div className={`text-2xl ${stats.totalProfit >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                  {stats.totalProfit.toLocaleString('vi-VN')} đ
+                  <span className="text-sm ml-2">({stats.profitMargin.toFixed(1)}%)</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -279,7 +426,10 @@ export function RevenueReport() {
             <p>• <strong>Giá vốn:</strong> Tổng chi phí nhập hàng (giá nhập × số lượng bán)</p>
             <p>• <strong>Lợi nhuận:</strong> Doanh thu - Giá vốn</p>
             <p>• <strong>Biên lợi nhuận:</strong> (Lợi nhuận ÷ Doanh thu) × 100%</p>
-            <p className="text-orange-600">⚠️ Để tính được lợi nhuận chính xác, hãy nhập đầy đủ giá nhập (giá vốn) cho mỗi sản phẩm trong mục Tồn Kho</p>
+            <p>• <strong>Giá trị TB/Đơn:</strong> Tổng doanh thu ÷ Số đơn hàng</p>
+            <p className="text-orange-600 mt-3">
+              ⚠️ Để tính lợi nhuận chính xác, hãy nhập giá nhập (giá vốn) cho mỗi sản phẩm trong mục Tồn Kho
+            </p>
           </div>
         </CardContent>
       </Card>

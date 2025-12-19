@@ -34,6 +34,9 @@ export function InventoryManagement() {
     try {
       const response = await fetch('https://quanly-api.onrender.com/api/products');
       const data = await response.json();
+      const sortedData = data.sort((a, b) => 
+        a.name.localeCompare(b.name, 'vi', { sensitivity: 'base', numeric: true })
+      );
       setProducts(data);
     } catch (error) {
       toast.error('Không thể kết nối Server');

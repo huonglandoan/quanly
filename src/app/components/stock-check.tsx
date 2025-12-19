@@ -1,15 +1,17 @@
-import { useState, useEffect, useMemo} from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
+import { Label } from './ui/label';
 import { Button } from './ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
-import { Save, AlertTriangle, CheckCircle2, XCircle, PackageSearch } from 'lucide-react';
+import { Save, AlertTriangle, CheckCircle2, XCircle, PackageSearch, History, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from './ui/badge';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
+// --- Interfaces ---
 interface Product {
-  _id: string;
+  _id: string; 
   name: string;
   systemQuantity: number;
   actualQuantity: number;
@@ -17,50 +19,74 @@ interface Product {
 }
 
 interface StockCheckItem extends Product {
+  id: string; // Dùng cho UI logic
   countedQuantity: number;
   isChecked: boolean;
   hasDiscrepancy: boolean;
+}
+
+interface StockCheckRecord {
+  id: string;
+  date: string;
+  checkDate: string;
+  products: {
+    name: string;
+    systemQuantity: number;
+    countedQuantity: number;
+    difference: number;
+  }[];
+  totalDiscrepancies: number;
 }
 
 export function StockCheck() {
   const [products, setProducts] = useState<StockCheckItem[]>([]);
   const [isCheckingMode, setIsCheckingMode] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [checkDate, setCheckDate] = useState(new Date().toISOString().split('T')[0]);
+  const [viewMode, setViewMode] = useState<'check' | 'history'>('check');
+  const [stockHistory, setStockHistory] = useState<StockCheckRecord[]>([]);
+  const [selectedHistoryDate, setSelectedHistoryDate] = useState('');
 
   useEffect(() => {
-    console.log("1. useEffect gọi loadInventory");
     loadInventory();
+    loadHistory();
   }, []);
 
+  // --- Logic Tải Dữ Liệu ---
   const loadInventory = async () => {
-    console.log("2. Hàm loadInventory bắt đầu chạy...");
     try {
       const response = await fetch('https://quanly-api.onrender.com/api/products');
-      console.log("3. Đã nhận phản hồi từ Server:", response.status);
-      
       const inventory: Product[] = await response.json();
-      console.log("4. Dữ liệu JSON nhận được:", inventory);
       
-      const checkItems: StockCheckItem[] = inventory.map((p) => ({
+      // Sắp xếp Alphabet tiếng Việt ngay tại Frontend
+      const sortedInventory = inventory.sort((a, b) => 
+        a.name.localeCompare(b.name, 'vi', { sensitivity: 'base', numeric: true })
+      );
+
+      const checkItems: StockCheckItem[] = sortedInventory.map((p) => ({
         ...p,
-        // Chú ý: MongoDB dùng _id, nếu Interface StockCheckItem của bạn dùng id
-        // thì dòng dưới này rất quan trọng để tránh lỗi undefined
-        id: p._id, 
-        countedQuantity: 0, 
+        id: p._id, // Map _id của MongoDB vào id của Interface
+        countedQuantity: 0,
         isChecked: false,
         hasDiscrepancy: false,
       }));
 
-      console.log("5. Dữ liệu sau khi Map:", checkItems);
       setProducts(checkItems);
     } catch (error) {
-      console.error("Lỗi chi tiết:", error);
-      toast.error('Không thể tải dữ liệu kho');
+      console.error("Lỗi tải dữ liệu:", error);
+      toast.error('Không thể tải dữ liệu kho từ Server');
     }
   };
 
+  const loadHistory = () => {
+    const history = JSON.parse(localStorage.getItem('stockCheckHistory') || '[]');
+    setStockHistory(history.sort((a: StockCheckRecord, b: StockCheckRecord) => 
+      new Date(b.checkDate).getTime() - new Date(a.checkDate).getTime()
+    ));
+  };
+
+  // --- Logic Kiểm Kho ---
   const startStockCheck = () => {
-    // Reset lại số lượng đếm về 0
     const resetProducts = products.map((p) => ({
       ...p,
       countedQuantity: 0,
@@ -69,19 +95,18 @@ export function StockCheck() {
     }));
     setProducts(resetProducts);
     setIsCheckingMode(true);
-    toast.info('Bắt đầu kiểm kho. Hãy đếm thực tế và nhập số lượng.');
+    setCheckDate(new Date().toISOString().split('T')[0]);
+    toast.info('Bắt đầu kiểm kho. Hãy nhập số lượng thực tế.');
   };
 
   const updateCountedQuantity = (id: string, value: number) => {
     const updatedProducts = products.map((p) => {
-      // MongoDB dùng _id nên ta so sánh với _id
       if (p._id === id) {
-        const hasDiscrepancy = value !== p.systemQuantity;
         return {
           ...p,
           countedQuantity: value,
           isChecked: true,
-          hasDiscrepancy,
+          hasDiscrepancy: value !== p.systemQuantity,
         };
       }
       return p;
@@ -91,49 +116,72 @@ export function StockCheck() {
   };
 
   const confirmStockCheck = async () => {
-    const uncheckedProducts = products.filter((p) => !p.isChecked);
-    
-    if (uncheckedProducts.length > 0) {
-      toast.error(`Còn ${uncheckedProducts.length} sản phẩm chưa kiểm tra!`);
-      return;
-    }
+    // 1. Thay vì chặn người dùng, chúng ta tự động điền số lượng hệ thống cho các mục chưa check
+    const finalProducts = products.map(p => {
+      if (!p.isChecked) {
+        return {
+          ...p,
+          countedQuantity: p.systemQuantity, // Mặc định không thay đổi
+          isChecked: true,
+          hasDiscrepancy: false
+        };
+      }
+      return p;
+    });
 
-    const discrepancies = products.filter((p) => p.hasDiscrepancy);
+    const discrepancies = finalProducts.filter((p) => p.hasDiscrepancy);
     if (discrepancies.length > 0) {
-      const confirmMsg = `Phát hiện ${discrepancies.length} sản phẩm sai sót. Xác nhận cập nhật số lượng thực tế vào Database?`;
-      if (!window.confirm(confirmMsg)) return;
+      if (!window.confirm(`Phát hiện ${discrepancies.length} sai sót ở các mục đã kiểm. Xác nhận cập nhật vào Database?`)) return;
+    } else {
+      // Nếu không có sai sót nào cả (kể cả những mục tự động điền), vẫn nên xác nhận chốt
+      if (!window.confirm("Xác nhận chốt kiểm kho? Các mục chưa đếm sẽ giữ nguyên số lượng cũ.")) return;
     }
-
-    // Chuẩn bị dữ liệu gửi lên API bulk-update
-    const itemsToUpdate = products.map(p => ({
-      id: p._id,
-      newQty: p.countedQuantity
-    }));
 
     try {
+      // 2. Gửi dữ liệu đã được xử lý (bao gồm các mục mặc định) lên Server
+      const itemsToUpdate = finalProducts.map(p => ({
+        id: p._id,
+        newQty: p.countedQuantity
+      }));
+
       const response = await fetch('https://quanly-api.onrender.com/api/products/bulk-update-stock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: itemsToUpdate }),
       });
 
-      if (response.ok) {
-        toast.success('Đã chốt kiểm kho và cập nhật Database!');
-        setIsCheckingMode(false);
-        setHasUnsavedChanges(false);
-        loadInventory(); // Tải lại dữ liệu mới nhất từ DB
-      } else {
-        throw new Error('Cập nhật thất bại');
-      }
+      if (!response.ok) throw new Error('Cập nhật thất bại');
+
+      // 3. Lưu vào lịch sử (dùng finalProducts để lưu đúng trạng thái thực tế đã chốt)
+      const checkRecord: StockCheckRecord = {
+        id: Date.now().toString(),
+        date: new Date().toISOString(),
+        checkDate: checkDate,
+        products: finalProducts.map((p) => ({
+          name: p.name,
+          systemQuantity: p.systemQuantity,
+          countedQuantity: p.countedQuantity,
+          difference: p.countedQuantity - p.systemQuantity,
+        })),
+        totalDiscrepancies: discrepancies.length,
+      };
+      
+      const newHistory = [...stockHistory, checkRecord];
+      localStorage.setItem('stockCheckHistory', JSON.stringify(newHistory));
+
+      toast.success('Đã chốt kiểm kho! Các sản phẩm chưa kiểm tra được giữ nguyên số lượng.');
+      setIsCheckingMode(false);
+      setHasUnsavedChanges(false);
+      loadInventory();
+      loadHistory();
     } catch (error) {
-      toast.error('Lỗi khi kết nối server');
+      console.error(error);
+      toast.error('Lỗi khi lưu dữ liệu lên Server');
     }
   };
 
   const cancelStockCheck = () => {
-    if (hasUnsavedChanges) {
-      if (!window.confirm('Dữ liệu chưa lưu sẽ bị mất. Bạn muốn hủy?')) return;
-    }
+    if (hasUnsavedChanges && !window.confirm('Dữ liệu chưa lưu sẽ bị mất. Hủy?')) return;
     setIsCheckingMode(false);
     setHasUnsavedChanges(false);
     loadInventory();
@@ -141,197 +189,159 @@ export function StockCheck() {
   };
 
   const recountProduct = (id: string) => {
-    const updatedProducts = products.map((p) => {
-      if (p._id === id) {
-        return {
-          ...p,
-          countedQuantity: 0,
-          isChecked: false,
-          hasDiscrepancy: false,
-        };
-      }
-      return p;
-    });
-    setProducts(updatedProducts);
-    toast.info('Vui lòng nhập lại số lượng thực tế.');
+    setProducts(products.map(p => p._id === id ? { ...p, countedQuantity: 0, isChecked: false, hasDiscrepancy: false } : p));
+    toast.info('Vui lòng nhập lại số lượng.');
   };
 
+  // --- Helpers ---
   const stats = useMemo(() => {
-  const total = products.length;
-  const checked = products.filter((p) => p.isChecked).length;
-  const discrepancies = products.filter((p) => p.hasDiscrepancy).length;
-  
-  return { total, checked, discrepancies };
-}, [products]);
+    const total = products.length;
+    const checked = products.filter((p) => p.isChecked).length;
+    const discrepancies = products.filter((p) => p.hasDiscrepancy).length;
+    return { total, checked, discrepancies };
+  }, [products]);
+
+  const uniqueCheckDates = [...new Set(stockHistory.map((r) => r.checkDate))];
 
   return (
     <div className="grid gap-6">
-      {!isCheckingMode ? (
+      {!isCheckingMode && viewMode === 'check' ? (
         <Card>
           <CardHeader>
-            <CardTitle>Kiểm Kho Thực Tế</CardTitle>
-            <CardDescription>Đếm số lượng thực tế trong kho và cập nhật hệ thống</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <Alert>
-                <PackageSearch className="h-4 w-4" />
-                <AlertTitle>Quy trình kiểm kho</AlertTitle>
-                <AlertDescription>
-                  <div className="space-y-2 mt-2">
-                    <p><strong>Bước 1:</strong> Nhấn "Bắt Đầu Kiểm Kho" để bắt đầu</p>
-                    <p><strong>Bước 2:</strong> Đi vào kho và đếm số lượng thực tế từng sản phẩm</p>
-                    <p><strong>Bước 3:</strong> Nhập số lượng đã đếm được vào cột "Số Lượng Đếm Được"</p>
-                    <p><strong>Bước 4:</strong> Nếu sai sót, nhấn "Nhập Lại" để đếm lại</p>
-                    <p><strong>Bước 5:</strong> Khi hoàn tất, nhấn "Chốt Kiểm Kho" để cập nhật</p>
-                    <p className="text-orange-600 mt-3">⚠️ <strong>Lưu ý:</strong> Sau khi chốt, số lượng hệ thống sẽ được cập nhật theo số lượng thực tế đã đếm</p>
-                  </div>
-                </AlertDescription>
-              </Alert>
-
-              <div className="flex justify-center">
-                <Button onClick={startStockCheck} size="lg" className="gap-2">
-                  <CheckCircle2 className="w-5 h-5" />
-                  Bắt Đầu Kiểm Kho
-                </Button>
+            <div className="flex justify-between items-center">
+              <div>
+                <CardTitle>Kiểm Kho Thực Tế</CardTitle>
+                <CardDescription>Cập nhật số lượng thực tế từ kho vào hệ thống</CardDescription>
               </div>
-
-              {products.length === 0 && (
-                <div className="text-center py-8 text-gray-500">
-                  Chưa có sản phẩm nào trong kho để kiểm tra
-                </div>
-              )}
+              <Button variant="outline" onClick={() => setViewMode('history')}>
+                <History className="w-4 h-4 mr-2" /> Xem Lịch Sử
+              </Button>
             </div>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <Alert>
+              <PackageSearch className="h-4 w-4" />
+              <AlertTitle>Quy trình kiểm kho</AlertTitle>
+              <AlertDescription className="mt-2 space-y-1">
+                <p>1. Nhấn nút bắt đầu phía dưới.</p>
+                <p>2. Nhập số lượng thực tế đếm được cho từng sản phẩm.</p>
+                <p>3. Chốt kiểm kho để cập nhật dữ liệu Server.</p>
+              </AlertDescription>
+            </Alert>
+            <div className="flex justify-center">
+              <Button onClick={startStockCheck} size="lg" className="gap-2">
+                <CheckCircle2 className="w-5 h-5" /> Bắt Đầu Kiểm Kho
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : viewMode === 'history' ? (
+        <Card>
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <CardTitle>Lịch Sử Kiểm Kho</CardTitle>
+              <Button variant="outline" onClick={() => setViewMode('check')}>
+                <PackageSearch className="w-4 h-4 mr-2" /> Quay Lại
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Label>Chọn Ngày Xem Lại</Label>
+            <select className="w-full p-2 border rounded-md" value={selectedHistoryDate} onChange={e => setSelectedHistoryDate(e.target.value)}>
+              <option value="">-- Chọn ngày --</option>
+              {uniqueCheckDates.map(d => <option key={d} value={d}>{new Date(d).toLocaleDateString('vi-VN')}</option>)}
+            </select>
+            {stockHistory.filter(r => r.checkDate === selectedHistoryDate).map(record => (
+              <div key={record.id} className="border p-4 rounded-lg space-y-4">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold">Lần kiểm: {new Date(record.date).toLocaleTimeString('vi-VN')}</span>
+                  <Badge variant={record.totalDiscrepancies > 0 ? 'destructive' : 'default'}>{record.totalDiscrepancies} sai sót</Badge>
+                </div>
+                <Table>
+                  <TableHeader><TableRow><TableHead>Sản phẩm</TableHead><TableHead className="text-center">Hệ thống</TableHead><TableHead className="text-center">Thực tế</TableHead><TableHead className="text-center">Lệch</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {record.products.map((p, i) => (
+                      <TableRow key={i}>
+                        <TableCell>{p.name}</TableCell>
+                        <TableCell className="text-center">{p.systemQuantity}</TableCell>
+                        <TableCell className="text-center">{p.countedQuantity}</TableCell>
+                        <TableCell className={`text-center font-bold ${p.difference < 0 ? 'text-red-500' : 'text-green-500'}`}>{p.difference}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
           </CardContent>
         </Card>
       ) : (
         <>
           <Card>
-            <CardHeader>
-              <CardTitle>Đang Kiểm Kho - Đếm Thực Tế</CardTitle>
-              <CardDescription>Đi vào kho đếm thực tế và nhập số lượng vào bảng dưới</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-3 gap-4 mb-6">
-                <div className="text-center p-4 bg-blue-50 rounded-lg">
-                  <div className="text-2xl mb-1">{stats.total}</div>
-                  <div className="text-sm text-gray-600">Tổng Sản Phẩm</div>
+            <CardHeader><CardTitle>Đang Kiểm Kho</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="p-4 bg-blue-50 rounded-lg text-center">
+                  <div className="text-xl font-bold">{stats.total}</div>
+                  <div className="text-xs">Sản phẩm</div>
                 </div>
-                <div className="text-center p-4 bg-green-50 rounded-lg">
-                  <div className="text-2xl mb-1">{stats.checked}</div>
-                  <div className="text-sm text-gray-600">Đã Kiểm Tra</div>
+                <div className="p-4 bg-green-50 rounded-lg text-center">
+                  <div className="text-xl font-bold">{stats.checked}</div>
+                  <div className="text-xs">Đã kiểm</div>
                 </div>
-                <div className="text-center p-4 bg-red-50 rounded-lg">
-                  <div className="text-2xl mb-1">{stats.discrepancies}</div>
-                  <div className="text-sm text-gray-600">Có Sai Sót</div>
+                <div className="p-4 bg-red-50 rounded-lg text-center">
+                  <div className="text-xl font-bold">{stats.discrepancies}</div>
+                  <div className="text-xs">Sai sót</div>
                 </div>
               </div>
-
-              {stats.discrepancies > 0 && (
-                <Alert variant="destructive" className="mb-6">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>Phát hiện sai sót!</AlertTitle>
-                  <AlertDescription>
-                    Có {stats.discrepancies} sản phẩm có sự chênh lệch giữa số lượng hệ thống và thực tế đếm được.
-                    Hãy kiểm tra lại hoặc nhấn "Nhập Lại" để đếm lại.
-                  </AlertDescription>
-                </Alert>
-              )}
+              <div>
+                <Label>Ngày ghi nhận</Label>
+                <Input type="date" value={checkDate} onChange={e => setCheckDate(e.target.value)} />
+              </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Bảng Kiểm Kho</CardTitle>
-              <CardDescription>
-                Cột "SL Hệ Thống" hiển thị số lượng trong hệ thống. 
-                Hãy đếm thực tế và nhập vào cột "Số Lượng Đếm Được"
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="border rounded-lg overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Sản Phẩm</TableHead>
-                      <TableHead className="text-center">SL Hệ Thống</TableHead>
-                      <TableHead className="text-center">Số Lượng Đếm Được</TableHead>
-                      <TableHead className="text-center">Chênh Lệch</TableHead>
-                      <TableHead className="text-center">Trạng Thái</TableHead>
-                      <TableHead className="text-center">Thao Tác</TableHead>
+            <CardContent className="pt-6">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Sản Phẩm</TableHead>
+                    <TableHead className="text-center w-24">Hệ Thống</TableHead>
+                    <TableHead className="text-center w-32">Thực Tế</TableHead>
+                    <TableHead className="text-center w-24">Lệch</TableHead>
+                    <TableHead className="text-center">Thao tác</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {products.map((p) => (
+                    <TableRow key={p._id} className={p.hasDiscrepancy ? 'bg-red-50' : p.isChecked ? 'bg-green-50' : ''}>
+                      <TableCell className="font-medium text-sm">{p.name}</TableCell>
+                      <TableCell className="text-center"><Badge variant="outline">{p.systemQuantity}</Badge></TableCell>
+                      <TableCell>
+                        <Input 
+                          type="number" 
+                          className="text-center h-8"
+                          value={p.countedQuantity || ''} 
+                          onChange={e => updateCountedQuantity(p._id, parseInt(e.target.value) || 0)} 
+                        />
+                      </TableCell>
+                      <TableCell className="text-center font-bold">
+                        {p.isChecked && (
+                          <span className={p.countedQuantity - p.systemQuantity < 0 ? 'text-red-600' : 'text-green-600'}>
+                            {p.countedQuantity - p.systemQuantity}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {p.isChecked && <Button variant="ghost" size="sm" onClick={() => recountProduct(p._id)}>Nhập lại</Button>}
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {products.map((product) => {
-                      const difference = product.countedQuantity - product.systemQuantity;
-                      return (
-                        <TableRow key={product._id} className={product.hasDiscrepancy ? 'bg-red-50' : product.isChecked ? 'bg-green-50' : ''}>
-                          <TableCell>{product.name}</TableCell>
-                          <TableCell className="text-center">
-                            <Badge variant="outline">{product.systemQuantity}</Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Input
-                              type="number"
-                              min="0"
-                              placeholder="Nhập số lượng đếm được"
-                              value={product.countedQuantity || ''}
-                              onChange={(e) => updateCountedQuantity(product._id, parseInt(e.target.value) || 0)}
-                              className={`text-center ${product.hasDiscrepancy ? 'border-red-500 border-2' : product.isChecked ? 'border-green-500' : ''}`}
-                            />
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {product.isChecked && (
-                              <>
-                                {difference !== 0 ? (
-                                  <span className={difference > 0 ? 'text-green-600' : 'text-red-600'}>
-                                    {difference > 0 ? '+' : ''}{difference}
-                                  </span>
-                                ) : (
-                                  <span className="text-green-600">0</span>
-                                )}
-                              </>
-                            )}
-                            {!product.isChecked && <span className="text-gray-400">-</span>}
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {product.isChecked ? (
-                              product.hasDiscrepancy ? (
-                                <Badge variant="destructive">Sai sót</Badge>
-                              ) : (
-                                <Badge variant="default" className="bg-green-600">Khớp</Badge>
-                              )
-                            ) : (
-                              <Badge variant="outline">Chưa đếm</Badge>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {product.isChecked && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => recountProduct(product._id)}
-                              >
-                                Nhập lại
-                              </Button>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-
-              <div className="mt-6 flex gap-4 justify-end">
-                <Button variant="outline" onClick={cancelStockCheck}>
-                  <XCircle className="w-4 h-4 mr-2" />
-                  Hủy
-                </Button>
-                <Button onClick={confirmStockCheck} size="lg" className="gap-2">
-                  <Save className="w-4 h-4" />
-                  Chốt Kiểm Kho
-                </Button>
+                  ))}
+                </TableBody>
+              </Table>
+              <div className="mt-6 flex justify-end gap-3">
+                <Button variant="outline" onClick={cancelStockCheck}><XCircle className="w-4 h-4 mr-2" /> Hủy</Button>
+                <Button onClick={confirmStockCheck}><Save className="w-4 h-4 mr-2" /> Chốt Kiểm Kho</Button>
               </div>
             </CardContent>
           </Card>

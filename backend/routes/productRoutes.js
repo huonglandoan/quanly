@@ -2,13 +2,24 @@ const express = require('express');
 const router = express.Router();
 const Product = require('../models/Product'); 
 
-// 1. Lấy danh sách
 router.get('/', async (req, res) => {
     try {
-        const products = await Product.find().sort({ createdAt: -1 });
+        const allProducts = await Product.find();
+        for (let p of allProducts) {
+            const trimmedName = p.name.trim();
+            if (p.name !== trimmedName) {
+                await Product.updateOne({ _id: p._id }, { $set: { name: trimmedName } });
+            }
+        }
+
+        // Bước 2: Truy vấn và sắp xếp chuẩn tiếng Việt
+        const products = await Product.find()
+            .collation({ locale: 'vi', strength: 2, numericOrdering: true })
+            .sort({ name: 1 });
+
         res.status(200).json(products);
     } catch (err) {
-        res.status(500).json({ message: "Lỗi lấy dữ liệu: " + err.message });
+        res.status(500).json({ message: "Lỗi xử lý dữ liệu: " + err.message });
     }
 });
 
