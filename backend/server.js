@@ -4,6 +4,7 @@ const connectDB = require('./config/db');
 const productRoutes = require('./routes/productRoutes');
 const customerRoutes = require('./routes/customerRoutes');
 const InvoiceRoutes = require('./routes/InvoiceRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 const app = express();
 const PORT = 8000;
 
@@ -18,6 +19,7 @@ app.use(express.json());
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/invoices', InvoiceRoutes);
+app.use('/api/reports', reportRoutes);
 app.get('/', (req, res) => {
   res.send('Backend đang chạy và đã kết nối Database qua file db.js!');
 });

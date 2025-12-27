@@ -16,6 +16,8 @@ import {
   DialogTrigger,
 } from './ui/dialog';
 
+const PORT = 8000;
+
 // --- INTERFACES ---
 interface InvoiceItem {
   _id: string;
@@ -51,7 +53,7 @@ export function InvoiceList() {
 
   const loadInvoices = async () => {
     try {
-      const response = await fetch('https://quanly-api.onrender.com/api/invoices');
+      const response = await fetch(`http://localhost:${PORT}/api/invoices`);
       const data = await response.json();
       setInvoices(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -78,7 +80,7 @@ export function InvoiceList() {
   const deleteInvoice = async (id: string) => {
     if (!window.confirm('Bạn có chắc muốn xóa hóa đơn này?')) return;
     try {
-      const response = await fetch(`https://quanly-api.onrender.com/api/invoices/${id}`, { method: 'DELETE' });
+      const response = await fetch(`http://localhost:${PORT}/api/invoices/${id}`, { method: 'DELETE' });
       if (response.ok) {
         toast.success('Đã xóa hóa đơn');
         loadInvoices(); 

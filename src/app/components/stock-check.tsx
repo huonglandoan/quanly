@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { Badge } from './ui/badge';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
+const PORT = 8000;
 // --- Interfaces ---
 interface Product {
   _id: string; 
@@ -55,7 +56,7 @@ export function StockCheck() {
   // --- Logic Tải Dữ Liệu ---
   const loadInventory = async () => {
     try {
-      const response = await fetch('https://quanly-api.onrender.com/api/products');
+      const response = await fetch(`http://localhost:${PORT}/api/products`);
       const inventory: Product[] = await response.json();
       
       // Sắp xếp Alphabet tiếng Việt ngay tại Frontend
@@ -144,7 +145,7 @@ export function StockCheck() {
         newQty: p.countedQuantity
       }));
 
-      const response = await fetch('https://quanly-api.onrender.com/api/products/bulk-update-stock', {
+      const response = await fetch(`http://localhost:${PORT}/api/products/bulk-update-stock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: itemsToUpdate }),

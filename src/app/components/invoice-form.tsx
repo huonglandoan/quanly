@@ -8,6 +8,7 @@ import { Plus, Trash2, Save, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
+const PORT = 8000;
 interface InvoiceItem {
   id: string; 
   productName: string;
@@ -34,8 +35,8 @@ export function InvoiceForm() {
     const fetchData = async () => {
       try {
         const [resCust, resProd] = await Promise.all([
-          fetch('https://quanly-api.onrender.com/api/customers'),
-          fetch('https://quanly-api.onrender.com/api/products')
+          fetch(`http://localhost:${PORT}/api/customers`),
+          fetch(`http://localhost:${PORT}/api/products`)
         ]);
         const customers = await resCust.json();
         const products = await resProd.json();
@@ -127,7 +128,7 @@ export function InvoiceForm() {
     };
 
     try {
-      const response = await fetch('https://quanly-api.onrender.com/api/invoices', {
+      const response = await fetch(`http://localhost:${PORT}/api/invoices`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

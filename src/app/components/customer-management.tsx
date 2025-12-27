@@ -8,6 +8,7 @@ import { Plus, Trash2, Edit, Check, X, Phone, CreditCard, MapPin } from 'lucide-
 import { toast } from 'sonner';
 import { Badge } from './ui/badge';
 
+const PORT = 8000;
 // --- INTERFACES ---
 interface Customer {
   _id: string;
@@ -36,7 +37,8 @@ export function CustomerManagement() {
 
   const loadCustomers = async () => {
     try {
-      const response = await fetch('https://quanly-api.onrender.com/api/customers');
+      const response = await fetch(`http://localhost:${PORT}/api/customers`);
+      // 'https://quanly-api.onrender.com/api/customers'
       const data = await response.json();
       const sortedData = data.sort((a: Customer, b: Customer) => 
         a.name.localeCompare(b.name, 'vi', { sensitivity: 'base', numeric: true })
@@ -54,7 +56,8 @@ export function CustomerManagement() {
     }
 
     try {
-      const response = await fetch('https://quanly-api.onrender.com/api/customers', {
+      const response = await fetch(`http://localhost:${PORT}/api/customers`, {
+        // 'https://quanly-api.onrender.com/api/customers'
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -80,7 +83,7 @@ export function CustomerManagement() {
   if (!editForm || !editingId) return;
 
   try {
-    const response = await fetch(`https://quanly-api.onrender.com/api/customers/${editingId}`, {
+    const response = await fetch(`http://localhost:${PORT}/api/customers/${editingId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -104,7 +107,7 @@ export function CustomerManagement() {
     if (!window.confirm('Bạn có chắc muốn xóa khách hàng này?')) return;
 
     try {
-      const response = await fetch(`https://quanly-api.onrender.com/api/customers/${id}`, {
+      const response = await fetch(`http://localhost:${PORT}/api/customers/${id}`, {
         method: 'DELETE',
       });
       if (response.ok) {
